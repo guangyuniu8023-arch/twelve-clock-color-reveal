@@ -151,24 +151,18 @@ def load_font(text: str, size: int) -> tuple[ImageFont.FreeTypeFont, bool]:
     return ImageFont.load_default(), False
 
 
-def cover_crop_image(img: Image.Image, target_w: int, target_h: int, focus: tuple[float, float]) -> Image.Image:
+def cover_crop_image(
+    img: Image.Image, target_w: int, target_h: int, focus: tuple[float, float], zoom: float = 1.0
+) -> Image.Image:
     src_w, src_h = img.size
-    src_ar = src_w / max(1, src_h)
-    dst_ar = target_w / max(1, target_h)
     fx = float(np.clip(focus[0], 0.0, 1.0))
     fy = float(np.clip(focus[1], 0.0, 1.0))
-    if src_ar > dst_ar:
-        crop_h = src_h
-        crop_w = max(1, int(round(src_h * dst_ar)))
-        cx = int(round(fx * src_w))
-        x0 = max(0, min(src_w - crop_w, cx - crop_w // 2))
-        y0 = 0
-    else:
-        crop_w = src_w
-        crop_h = max(1, int(round(src_w / dst_ar)))
-        cy = int(round(fy * src_h))
-        y0 = max(0, min(src_h - crop_h, cy - crop_h // 2))
-        x0 = 0
+    zm = max(1.0, float(zoom))
+    scale = max(target_w / max(1, src_w), target_h / max(1, src_h)) * zm
+    crop_w = max(1, min(src_w, int(round(target_w / scale))))
+    crop_h = max(1, min(src_h, int(round(target_h / scale))))
+    x0 = int(round(np.clip(fx * src_w - crop_w * 0.5, 0.0, max(0.0, src_w - crop_w))))
+    y0 = int(round(np.clip(fy * src_h - crop_h * 0.5, 0.0, max(0.0, src_h - crop_h))))
     return img.crop((x0, y0, x0 + crop_w, y0 + crop_h)).resize((target_w, target_h), Image.Resampling.LANCZOS)
 
 
@@ -521,19 +515,31 @@ def run_render(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
                 if isinstance(f, (list, tuple)) and len(f) >= 2:
                     user_focuses.append((float(f[0]), float(f[1])))
 
-    def get_slot_image(slot_idx: int) -> tuple[Image.Image, tuple[float, float]]:
-        src_idx = slot_idx % len(src_images)
-        cycle_num = slot_idx // len(src_images)
+    n_src = len(src_images)
+
+    def get_slot_image(slot_idx: int, total_slots: int = 12) -> tuple[Image.Image, tuple[float, float], float]:
+        if slot_idx == 0:
+            src_idx = 0
+            cycle_num = 0
+        elif n_src > total_slots + 1:
+            # Spread remaining photos[1..] evenly across slots when >13 photos are uploaded
+            rem = n_src - 1
+            src_idx = 1 + int(round((slot_idx - 1) * (rem - 1) / float(max(1, total_slots - 1))))
+            cycle_num = 0
+        else:
+            src_idx = slot_idx % n_src
+            cycle_num = slot_idx // n_src
         if slot_idx < len(user_focuses):
             foc = user_focuses[slot_idx]
         elif cycle_num == 0 and src_idx < len(user_focuses):
             foc = user_focuses[src_idx]
         else:
             foc = VARIED_FOCUSES[slot_idx % len(VARIED_FOCUSES)]
-        return src_images[src_idx], foc
+        zm = 1.0 + 0.14 * min(cycle_num, 2)
+        return src_images[src_idx], foc, zm
 
     # 1. Center hero photo (slot 0)
-    hero_src, hero_foc = get_slot_image(0)
+    hero_src, hero_foc, _ = get_slot_image(0)
     hero_color = to_vivid_color(cover_crop_image(hero_src, 224, 166, hero_foc))
     hero_gather_bg = to_vivid_color(cover_crop_image(hero_src, 610, 440, hero_foc))
 
@@ -546,9 +552,9 @@ def run_render(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     ]
     ring_tiles: list[dict[str, Any]] = []
     for i in range(12):
-        slot_src, slot_foc = get_slot_image(i + 1)
+        slot_src, slot_foc, slot_zm = get_slot_image(i + 1, total_slots=12)
         tw, th = tile_sizes[i]
-        base_c = to_vivid_color(cover_crop_image(slot_src, tw, th, slot_foc))
+        base_c = to_vivid_color(cover_crop_image(slot_src, tw, th, slot_foc, zoom=slot_zm))
         base_g = to_film_grayscale(base_c)
         # Position i=0 at 1 o'clock (-60 deg) clockwise through i=11 at 12 o'clock (-90 deg)
         ang = -math.pi / 3.0 + i * (math.pi / 6.0)
@@ -570,8 +576,8 @@ def run_render(cfg: dict[str, Any], out_dir: Path) -> dict[str, Any]:
     os_h = int(round(CANVAS_H * 1.07))
     p3_pairs: list[tuple[Image.Image, Image.Image]] = []
     for s in range(7):
-        slot_src, slot_foc = get_slot_image(s + 1 if len(src_images) > 1 else 0)
-        full_c = to_vivid_color(cover_crop_image(slot_src, os_w, os_h, slot_foc))
+        slot_src, slot_foc, slot_zm = get_slot_image(s + 1 if n_src > 1 else 0, total_slots=7)
+        full_c = to_vivid_color(cover_crop_image(slot_src, os_w, os_h, slot_foc, zoom=slot_zm))
         full_g = to_film_grayscale(full_c)
         p3_pairs.append((full_c, full_g))
 

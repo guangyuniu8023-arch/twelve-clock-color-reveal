@@ -13,7 +13,7 @@
 | 字段 | 类型 | 必填 | 默认值 | 说明 |
 | :--- | :--- | :--- | :--- | :--- |
 | `photos` | `string[]` | 是 | — | 1～N 张图片的工作区相对路径（推荐 13 张：`photos[0]` 为中心主照，其余 12 张围成钟面；兼容 1～N 任意张数自动填充）。 |
-| `letter` | `string\|string[]` | 否 | 内置柔和手写短笺 | 右侧斜体手写信文案（亦兼容 `text`），可用 `\n` 或 `|` 分行，支持中英文，自动换行防越界。 |
+| `letter` | `string\|string[]` | 否 | 内置柔和英文手写短笺 | 右侧斜体手写信文案（默认纯英文，仅用户明确要求时支持中文兜底，亦兼容 `text`），可用 `\n` 或 `|` 分行，自动换行防越界。 |
 | `bg_color` | `string` | 否 | `"#040b04"` | 首段与中段背景底色（默认深邃墨绿 `#040b04`）。 |
 | `focus` | `number[][]` | 否 | 自动错位焦点 | 可选每张照片裁切焦点 `[[fx, fy], ...]`（0～1 归一化）。 |
 | `audio_mode` | `string` | 否 | `"reference"` | `"reference"` 优先使用 `bgm_path` 或随包参考音轨，无音轨文件时输出干净无声 MP4（`-an`）；`"mute"` 强制静音。 |
@@ -49,4 +49,4 @@ python3 '<包路径>/scripts/render.py' --out 'work_clock_reveal' --config-json 
 - `MISSING_PHOTOS` / `FILE_NOT_FOUND` / `INVALID_PHOTO` / `REMOTE_URL_FORBIDDEN`：核对照片投放与工作区相对路径。
 - `INVALID_JSON` / `INVALID_CONFIG`：核对 `--config-json` 合法 JSON 语法。
 - `FFMPEG_NOT_FOUND` / `FFMPEG_ENCODE_FAILED`：确认沙箱 `ffmpeg` 与可选音频文件格式有效。
-- 随包字体 `assets/fonts/LaBelleAurore.ttf`、`assets/fonts/NotoSansSC-Bold.ttf` 均采用 SIL Open Font License 1.1（完整协议见 `assets/fonts/OFL.txt`）。
+- 随包字体 `assets/fonts/LaBelleAurore.ttf`（英文手写主字体）与 `assets/fonts/NotoSansSC-Bold.ttf`（仅在用户明确指定中文文案时的字形兜底）均采用 SIL Open Font License 1.1（完整协议见 `assets/fonts/OFL.txt`）。
